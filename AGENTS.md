@@ -80,7 +80,12 @@ Monorepo raíz con submódulos git independientes (pipelines y repos propios):
   `jobsRepository.deactivateExpired()`, que marca `is_active = false` cuando `deadline < now()`.
   Esas ofertas salen de los listados, del sitemap y del JSON-LD `JobPosting`.
 - **Código postal**: `jobs.postal_code` (migración `0020`) se extrae de `ubicacion.codigoPostal` en
-  los adapters de `trabajando.cl` y Santo Tomás; alimenta el `PostalAddress` del JSON-LD.
+  los adapters de `trabajando.cl` y Santo Tomás; alimenta el `PostalAddress` del JSON-LD. Cuando
+  la fuente no lo publica, el frontend usa el código comunal de
+  `eduscout-front/src/lib/chile-postal-codes.ts` (aproximación, no dirección exacta).
+- **Dirección**: `jobs.street_address` (migración `0022`) se extrae de `ubicacion.direccion` en
+  esos mismos adapters y se usa como `streetAddress` del JSON-LD. La región se deduce de la
+  ubicación en `JobsRepository.upsert` cuando el adapter no la informa (la explícita manda).
 - **GHCR**: los paquetes (`eduscout-back`, `eduscout-front`) son públicos; el pull anónimo requiere
   intercambiar un bearer token (`https://ghcr.io/token?scope=repository:...:pull`).
 - **Oracle/Terraform**: shape A1 free = 4 OCPU/24 GB totales por tenant; regiones con un solo AD
