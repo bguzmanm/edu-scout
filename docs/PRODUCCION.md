@@ -162,16 +162,11 @@ corre como root pero con `cap_drop: ALL` (sin `CAP_DAC_OVERRIDE`), así que solo
 directorio cuyo dueño sea root, y el grupo con escritura permite rotar sin `sudo`. `deploy.sh`
 deja esos permisos en cada corrida; `logs/reportes` queda para el dueño del repo.
 
-**Verlo desde el navegador (incluido el celular).** `https://eduscout.cl/reportes/` sirve el
-`ultimo.html` con Basic Auth; nginx lo monta desde `logs/reportes` (ro). Como muchos clientes
-(navegadores embebidos de WhatsApp/Instagram, el panel de OpenCode) no saben mostrar el diálogo
-de Basic Auth, existe una entrada directa al archivo:
-`https://eduscout.cl/trafico-<token>.html` (misma vista, `location =` exacto, sin índice ni
-redirección). Ahí el token **es** la credencial y `access_log` está apagado para que no quede
-escrito en el propio reporte; si se filtra, se cambia el `location` en `nginx.conf` y se
-despliega. El timer `eduscout-log-report.timer` regenera el reporte a diario a las 07:30 de Chile
-y rota el log el día 1 de cada mes. Credenciales en `deploy/logs/.htpasswd` (no versionado, `644`
-porque el worker de nginx corre como uid 101). Para cambiarlas, en la VM:
+**Verlo desde el navegador.** `https://eduscout.cl/reportes/` sirve el `ultimo.html` con Basic
+Auth; nginx lo monta desde `logs/reportes` (ro) y es la única vía de acceso (no hay copias sin
+autenticación). El timer `eduscout-log-report.timer` regenera el reporte a diario a las 07:30 de
+Chile y rota el log el día 1 de cada mes. Credenciales en `deploy/logs/.htpasswd` (no
+versionado, `644` porque el worker de nginx corre como uid 101). Para cambiarlas, en la VM:
 
 ```bash
 docker run --rm httpd:alpine htpasswd -nbB eduscout 'nueva-clave' \
