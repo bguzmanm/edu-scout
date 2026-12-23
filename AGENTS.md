@@ -107,8 +107,10 @@ Monorepo raíz con submódulos git independientes (pipelines y repos propios):
   `deploy/logs/nginx/` (bind mount en `docker-compose.app.yml`); los reportes se generan con
   `deploy/scripts/log-report.sh` (goaccess en Docker, `--ignore-crawlers`). La atribución de
   registros vive en `candidates.acquisition_*` (migración `0018`) y se captura en el navegador
-  (`eduscout-front/src/lib/attribution.ts`, ventana de 30 días). El CSP de nginx solo permite
-  `script-src 'self'`, así que GA/Plausible cloud no funcionarían sin editarlo.
+  (`eduscout-front/src/lib/attribution.ts`, ventana de 30 días). La CSP la emite el proxy de
+  Next.js (`eduscout-front/src/proxy.ts`) con un nonce nuevo por request y
+  `script-src 'self' 'nonce-…' 'strict-dynamic'`; GA/Plausible cloud no funcionarían sin añadirlos
+  ahí. nginx no define CSP para las páginas (solo para `/reportes/`).
   OJO: `logs/nginx` debe ser `root:ubuntu 775` — nginx corre con `cap_drop: ALL` y no puede
   crear el log en un directorio ajeno (`[emerg] open() ... Permission denied` en `nginx -s
   reopen`); `deploy.sh` (`prepare_logs`) lo deja así en cada corrida.
