@@ -76,9 +76,40 @@ Monorepo raíz con submódulos git independientes (pipelines y repos propios):
 - **Fuentes del frontend**: los woff2 viven en `eduscout-front/src/app/fonts/` y se cargan con
   `next/font/local`. No volver a `next/font/google`: descargaba las fuentes en cada build y el CI
   fallaba de forma intermitente con `Module not found: @vercel/turbopack-next/internal/font/google/font`.
-- **Ofertas vencidas**: al final de cada scraping (`ScrapingService`) se ejecuta
-  `jobsRepository.deactivateExpired()`, que marca `is_active = false` cuando `deadline < now()`.
+- **Ofertas vencidas y desaparecidas**: al final de cada scraping se ejecuta
+  `deactivateExpired()` (`deadline < now()`) y, por fuente, `deactivateMissingForSource()`
+  cuando la corrida fue exitosa y trajo ofertas: las que ya no aparecen quedan `is_active = false`.
   Esas ofertas salen de los listados, del sitemap y del JSON-LD `JobPosting`.
+- **Salud del scraping**: además del informe diario, `ScrapingService` evalúa cada corrida contra
+  las anteriores (error de fuente, 0 ofertas o caída > `SCRAPING_HEALTH_DROP_THRESHOLD` respecto
+  del promedio de hasta 3 corridas exitosas) y avisa por Telegram. El último informe incluye
+  `healthIssues` y el panel admin los muestra. Config: `SCRAPING_HEALTH_DROP_THRESHOLD` (0.5),
+  `SCRAPING_HEALTH_MIN_BASELINE` (4).
+- **Búsqueda libre**: texto completo en español con índice GIN `jobs_search_vector_idx` (título y
+  departamento peso A, empresa B, descripción/requisitos C), AND entre palabras, sinónimos
+  académicos (`common/db/job-search.ts`) y fallback trigram para palabras parciales/subcadenas.
+  Las keywords de alertas conservan su semántica OR en `buildAlertMatchConditions`.
+- **Duplicados**: `jobs.dedupe_key` (título + institución + ciudad normalizados), `apply_url_key`
+  (URL sin tracking) y `canonical_job_id`. Al final de cada scraping `reconcileDuplicates()`
+  agrupa activas por ambas huellas y deja visible solo la canónica (menor ID); listados, conteos,
+  sitemap y matches de alertas usan solo canónicas. El detalle de un duplicado redirige a la
+  canónica. Ofertas existentes reciben sus huellas en el primer scraping posterior a la migración
+  `0026`.
+- **Correo y alertas**: los postulantes nuevos deben verificar su correo (`POST
+  /api/candidates/verify-email`, token 24 h) antes de crear/editar/reactivar alertas; el
+  notificador solo envía correo a correos verificados y no suprimidos. Cada correo incluye enlace
+  de baja (`/baja?token=…`) y cabeceras `List-Unsubscribe`/`List-Unsubscribe-Post` hacia
+  `POST /api/candidates/unsubscribe/:token`. Un rechazo SMTP 5xx (rebote duro) suprime el correo
+  (`email_suppressed_at`). Los postulantes pueden elegir resumen `instant` (cada scraping) o
+  `weekly` (cron lunes 08:00 America/Santiago). En cada scraping el matching evalúa las ofertas
+  activas y canónicas que aún no tienen match para la alerta (`NOT EXISTS` sobre
+  `alert_matches`), así que nuevas ofertas, cambios, reapariciones y duplicados promovidos a
+  canónicos gatillan la alerta sin depender de `scrapedAt` ni repetir avisos ya enviados.
+- **DNS de correo (OCI Email Delivery)**: además del DKIM (CNAME) y SPF
+  (`v=spf1 include:rp.oracleemaildelivery.com ~all`) de `deploy/terraform/email.tf`, crear el
+  registro `_dmarc.eduscout.cl` TXT con `v=DMARC1; p=none; rua=mailto:no-reply@eduscout.cl` y
+  endurecer a `quarantine` cuando los reportes estén limpios. `SMTP_FROM` debe ser el remitente
+  aprobado (`ACCEPTED`/`email_sender_address`).
 - **Código postal**: `jobs.postal_code` (migración `0020`) se extrae de `ubicacion.codigoPostal` en
   los adapters de `trabajando.cl` y Santo Tomás; alimenta el `PostalAddress` del JSON-LD. Cuando
   la fuente no lo publica, el frontend usa el código comunal de

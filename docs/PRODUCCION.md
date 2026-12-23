@@ -1,7 +1,7 @@
 # Producción — EduScout
 
 > Decisiones de arquitectura y despliegue en producción.
-> Actualizado: 2026-09-12.
+> Actualizado: 2026-12-23.
 
 ## 1. Objetivo
 
@@ -108,6 +108,13 @@ Visitantes ──► eduscout.cl (nic.cl/Cloudflare, DNS only) ──► nginx (
 - Medición de audiencia (ver §11): access log de nginx persistido en `deploy/logs/nginx/` +
   `deploy/scripts/log-report.sh` (goaccess en Docker); atribución de registros por canal
   (`candidates.acquisition_*`, migración `0018`) visible en el panel admin.
+- Calidad de ofertas y búsqueda (migraciones `0026`/`0027`): ofertas desaparecidas
+  desactivadas por fuente, alertas de salud del scraping por Telegram y panel admin, búsqueda
+  con texto completo en español + sinónimos + ranking, y deduplicación entre fuentes con oferta
+  canónica.
+- Correo y alertas: verificación de correo obligatoria para activar alertas, enlaces de baja
+  con `List-Unsubscribe`, supresión de rebotes duros SMTP 5xx, y opción de resumen semanal
+  (lunes 08:00 America/Santiago).
 
 **Pendiente**
 - F4: monitoreo UptimeRobot (faltan los checks). *— el usuario los creó en su cuenta.*
@@ -192,3 +199,32 @@ referencia, con ventana de 30 días y último toque con UTM). Se ve en el panel 
 Lo que los logs no pueden decir (y Search Console sí): qué consultas traen visitas, en qué
 posición y con qué CTR. Verificar `eduscout.cl` en Google Search Console es el siguiente paso
 manual, y no requiere cambios de código.
+
+## 12. Correo transaccional y alertas
+
+El backend envía verificación de correo, recuperación de contraseña y dígestos de alertas por
+el relay SMTP de **OCI Email Delivery** (credenciales en `deploy/.env`, remitente aprobado en
+`SMTP_FROM`). Para que lleguen a la bandeja de entrada y no a spam:
+
+1. **SPF**: registro TXT en `eduscout.cl` con `v=spf1 include:rp.oracleemaildelivery.com ~all`.
+2. **DKIM**: CNAME que entrega `terraform output email_dkim_cname_*`; esperar estado `ACTIVE`.
+3. **DMARC** (crear en Cloudflare; aún es paso manual):
+   `_dmarc.eduscout.cl` TXT `v=DMARC1; p=none; rua=mailto:no-reply@eduscout.cl`.
+   Cuando los reportes estén limpios, cambiar a `p=quarantine`.
+4. Probar con una cuenta externa: registro → correo de verificación → activar alerta → enlace de
+   baja del pie del correo.
+
+Comportamiento del código:
+
+- Los postulantes nuevos nacen con `email_verified_at = NULL` y no pueden crear, editar ni
+  reactivar alertas hasta verificar el enlace (24 h, reenvío desde el perfil). Las cuentas
+  existentes se marcan verificadas en la migración `0026`.
+- El notificador solo manda correo a cuentas verificadas y sin `email_suppressed_at`. Cada correo
+  incluye baja en un clic (`List-Unsubscribe` + `List-Unsubscribe-Post`) y el enlace `/baja`.
+- Un rechazo SMTP 5xx (rebote duro) suprime automáticamente el correo de esa cuenta. Los rebotes
+  asíncronos que reporta el proveedor deben revisarse en la consola de OCI Email Delivery (no hay
+  webhook configurado).
+- Frecuencia configurable en el perfil: `instant` (cada scraping) o `weekly` (cron lunes 08:00
+  America/Santiago).
+- La salud del scraping avisa por Telegram si una fuente falla, devuelve 0 ofertas o cae más de
+  `SCRAPING_HEALTH_DROP_THRESHOLD` respecto del promedio de sus últimas corridas exitosas.
