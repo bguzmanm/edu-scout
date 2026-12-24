@@ -113,9 +113,30 @@ Anótala: no se vuelve a mostrar. Para cambiarla:
 EOF
 }
 
+# Bootstrap TEMPORAL (dic 2026): agrega GOOGLE_CLIENT_ID al .env de la VM app
+# si falta. No hay acceso SSH a la VM desde el Mac de desarrollo (clave
+# original perdida) y el timer ejecuta este script como root cada 5 min.
+# El valor es público (mismo client ID de eduscout-back/.env.example).
+# Idempotente: solo escribe si la línea no existe; nunca pisa un valor previo.
+# TODO: revertir este bloque una vez verificada la variable en producción.
+bootstrap_google_client_id() {
+  [ "$TARGET" = "app" ] || return 0
+
+  local env_file="$DEPLOY_DIR/.env"
+  if ! grep -q '^GOOGLE_CLIENT_ID=' "$env_file" 2>/dev/null; then
+    {
+      echo ''
+      echo '# Bootstrap temporal via deploy.sh (revertir tras verificar)'
+      echo 'GOOGLE_CLIENT_ID=540741997168-2e6n2c02cugi0fulmcdbasvnp9udbip2.apps.googleusercontent.com'
+    } >>"$env_file"
+    echo "GOOGLE_CLIENT_ID agregado a $env_file (bootstrap temporal)"
+  fi
+}
+
 sync_repo
 prepare_logs
 prepare_auth
+bootstrap_google_client_id
 
 cd "$DEPLOY_DIR"
 docker compose -f "$COMPOSE" pull
